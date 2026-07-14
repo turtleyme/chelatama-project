@@ -9,6 +9,8 @@ class Project extends Model
 {
     use HasFactory;
 
+    public const OUTSTANDING_TOLERANCE = 5000;
+
     protected $fillable = [
         'no_penawaran',
         'project_name',
@@ -81,7 +83,9 @@ class Project extends Model
 
     public function getOutstandingBalanceAttribute()
     {
-        return (float) $this->total_project - (float) $this->total_paid;
+        $balance = (float) $this->total_project - (float) $this->total_paid;
+
+        return $balance < self::OUTSTANDING_TOLERANCE ? 0.0 : $balance;
     }
 
     /* ======================
@@ -97,7 +101,7 @@ class Project extends Model
 
     public function resolvePaymentStatus(): string
     {
-        if ($this->end_date || ((float) $this->total_project > 0 && $this->total_paid >= $this->total_project)) {
+        if ($this->end_date || ((float) $this->total_paid > 0 && $this->outstanding_balance === 0.0)) {
             return 'selesai';
         }
 

@@ -78,3 +78,35 @@ test('payment can use a saved payment account dropdown', function () {
     expect($payment->account_name)->toBe('PT Chelatama Perkasa');
     expect($payment->account_number)->toBe('99887766');
 });
+
+test('outstanding below five thousand is treated as paid off', function () {
+    $project = createPayableProject();
+    Payment::create([
+        'project_id' => $project->id,
+        'payment_stage' => 'progress',
+        'payment_destination' => 'BCA',
+        'amount' => 997000,
+        'payment_date' => '2026-01-15',
+    ]);
+
+    $project->syncPaymentStatus();
+
+    expect($project->fresh()->outstanding_balance)->toBe(0.0)
+        ->and($project->fresh()->status)->toBe('selesai');
+});
+
+test('outstanding of exactly five thousand is still counted', function () {
+    $project = createPayableProject();
+    Payment::create([
+        'project_id' => $project->id,
+        'payment_stage' => 'progress',
+        'payment_destination' => 'BCA',
+        'amount' => 995000,
+        'payment_date' => '2026-01-15',
+    ]);
+
+    $project->syncPaymentStatus();
+
+    expect($project->fresh()->outstanding_balance)->toBe(5000.0)
+        ->and($project->fresh()->status)->toBe('on-progress');
+});

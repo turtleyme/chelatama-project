@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Payment;
 use App\Models\Project;
 use App\Models\ProjectManager;
+use App\Models\ProjectMonthlyCapital;
 use App\Models\WorkType;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -43,7 +44,7 @@ class MonthlyReportController extends Controller
 
             $this->putCsvRow($output, ['Laporan Bulanan Chelatama Perkasa']);
             $this->putCsvRow($output, ['Periode', $startDate->format('Y-m-d'), $endDate->format('Y-m-d')]);
-            $this->putCsvRow($output, ['Project Manager', $report['selectedManager']?->name ?? 'Semua']);
+            $this->putCsvRow($output, ['Project Manager', $this->selectedManagerNames($report)]);
             $this->putCsvRow($output, ['Jenis Pekerjaan', $filters['jenis_pekerjaan'] ?: 'Semua']);
             $this->putCsvRow($output, ['Status', $filters['status'] ?: 'Semua']);
             $this->putCsvRow($output, ['Sort', $filters['sort']]);
@@ -52,10 +53,12 @@ class MonthlyReportController extends Controller
             $this->putCsvRow($output, ['Total Proyek', $report['projectCount']]);
             $this->putCsvRow($output, ['Total Proyek Sebelum Pembayaran', $report['totalProjectValue']]);
             $this->putCsvRow($output, ['Pembayaran Masuk', $report['totalPaid']]);
+            $this->putCsvRow($output, ['Modal', $report['totalCapital']]);
+            $this->putCsvRow($output, ['Laba', $report['totalProfit']]);
             $this->putCsvRow($output, ['Outstanding', $report['totalOutstanding']]);
             $this->putCsvRow($output, []);
             $this->putCsvRow($output, ['Rekap Project Manager']);
-            $this->putCsvRow($output, ['Project Manager', 'Jumlah Proyek', 'Total Proyek Sebelum Pembayaran', 'Pembayaran Masuk', 'Outstanding']);
+            $this->putCsvRow($output, ['Project Manager', 'Jumlah Proyek', 'Total Proyek Sebelum Pembayaran', 'Pembayaran Masuk', 'Modal', 'Laba', 'Outstanding']);
 
             foreach ($report['managerSummaries'] as $summary) {
                 $this->putCsvRow($output, [
@@ -63,6 +66,8 @@ class MonthlyReportController extends Controller
                     $summary['project_count'],
                     $summary['total_project'],
                     $summary['total_paid'],
+                    $summary['total_capital'],
+                    $summary['total_profit'],
                     $summary['total_outstanding'],
                 ]);
             }
@@ -109,11 +114,17 @@ class MonthlyReportController extends Controller
 
     private function reportFilters(Request $request): array
     {
+        if (! $request->has('project_manager_ids') && $request->filled('project_manager_id')) {
+            $request->merge(['project_manager_ids' => [$request->input('project_manager_id')]]);
+        }
+
         $data = $request->validate([
             'month' => 'nullable|date_format:Y-m|after_or_equal:2025-01',
             'start_month' => 'nullable|date_format:Y-m|after_or_equal:2025-01',
             'end_month' => 'nullable|date_format:Y-m|after_or_equal:2025-01',
             'project_manager_id' => 'nullable|exists:project_managers,id',
+            'project_manager_ids' => 'nullable|array|max:2',
+            'project_manager_ids.*' => 'nullable|distinct|exists:project_managers,id',
             'jenis_pekerjaan' => 'nullable|string|max:255',
             'status' => 'nullable|in:planning,on-progress,selesai',
             'sort' => 'nullable|in:client,no_penawaran,newest,oldest,project_manager,jenis_pekerjaan,batch,status,total_high,total_low,paid_high,paid_low,outstanding_high,outstanding_low',
@@ -133,7 +144,7 @@ class MonthlyReportController extends Controller
             'month' => $startMonth,
             'start_month' => $startMonth,
             'end_month' => $endMonth,
-            'project_manager_id' => $data['project_manager_id'] ?? null,
+            'project_manager_ids' => collect($data['project_manager_ids'] ?? [])->filter()->map(fn ($id) => (int) $id)->values()->all(),
             'jenis_pekerjaan' => $data['jenis_pekerjaan'] ?? null,
             'status' => $data['status'] ?? null,
             'sort' => $data['sort'] ?? 'client',
@@ -163,7 +174,7 @@ class MonthlyReportController extends Controller
                             ->whereIn(DB::raw('LOWER(TRIM(projects.bulan))'), $this->monthNamesBetween($startDate, $endDate)->map(fn ($month) => Str::lower($month))->all());
                     });
             })
-            ->when($filters['project_manager_id'], fn ($query, $managerId) => $query->where('project_manager_id', $managerId))
+            ->when($filters['project_manager_ids'], fn ($query, $managerIds) => $query->whereIn('project_manager_id', $managerIds))
             ->when($filters['jenis_pekerjaan'], function ($query, $jenisPekerjaan) {
                 $query->where(function ($query) use ($jenisPekerjaan) {
                     $query->whereHas('workTypes', fn ($query) => $query->where('name', $jenisPekerjaan))
@@ -210,36 +221,47 @@ class MonthlyReportController extends Controller
             ->orderBy('payment_date')
             ->get();
 
+        $capitals = ProjectMonthlyCapital::query()
+            ->where(function ($query) use ($startDate, $endDate) {
+                foreach ($this->monthYearPairsBetween($startDate, $endDate) as $pair) {
+                    $query->orWhere(function ($query) use ($pair) {
+                        $query->whereRaw('LOWER(TRIM(bulan)) = ?', [Str::lower($pair['month'])])
+                            ->where('tahun', $pair['year']);
+                    });
+                }
+            })
+            ->when($filters['project_manager_ids'], fn ($query, $managerIds) => $query->whereIn('project_manager_id', $managerIds))
+            ->get();
+
+        $totalCapital = (float) $capitals->sum('amount');
+        $totalPaid = (float) $payments->sum('amount');
+
         return [
             'projects' => $projects,
             'payments' => $payments,
-            'selectedManager' => $filters['project_manager_id'] ? ProjectManager::find($filters['project_manager_id']) : null,
-            'managerSummaries' => $this->managerSummaries($projects, $payments),
-            'monthlySummaries' => $this->monthlySummaries($projects, $payments, $startDate, $endDate),
+            'selectedManagers' => ProjectManager::whereIn('id', $filters['project_manager_ids'])->orderBy('name')->get(),
+            'selectedManager' => count($filters['project_manager_ids']) === 1 ? ProjectManager::find($filters['project_manager_ids'][0]) : null,
+            'managerSummaries' => $this->managerSummaries($projects, $payments, $capitals),
+            'monthlySummaries' => $this->monthlySummaries($projects, $payments, $capitals, $startDate, $endDate),
             'projectCount' => $projects->count(),
             'totalProjectValue' => (float) $projects->sum('total_project'),
-            'totalPaid' => (float) $payments->sum('amount'),
+            'totalPaid' => $totalPaid,
+            'totalCapital' => $totalCapital,
+            'totalProfit' => (float) $projects->sum('total_project') - $totalCapital,
             'totalOutstanding' => (float) $projects->sum(fn ($project) => $project->outstanding_balance),
         ];
     }
 
     private function reportProjectManagers(array $report, array $filters)
     {
-        $managerIds = $report['managerSummaries']
-            ->pluck('id')
-            ->filter()
-            ->push($filters['project_manager_id'])
-            ->filter()
-            ->unique()
-            ->values();
+        return ProjectManager::orderBy('name')->get();
+    }
 
-        if ($managerIds->isEmpty()) {
-            return collect();
-        }
+    private function selectedManagerNames(array $report): string
+    {
+        $names = $report['selectedManagers']->pluck('name')->implode(' & ');
 
-        return ProjectManager::whereIn('id', $managerIds)
-            ->orderBy('name')
-            ->get();
+        return $names !== '' ? $names : 'Semua';
     }
 
     private function putCsvRow($output, array $row): void
@@ -317,11 +339,13 @@ class MonthlyReportController extends Controller
         $y -= 24;
 
         $managerColumns = [
-            ['label' => 'Project Manager', 'x' => 36, 'w' => 220],
-            ['label' => 'Proyek', 'x' => 256, 'w' => 64, 'align' => 'center'],
-            ['label' => 'Total Sebelum Bayar', 'x' => 320, 'w' => 150, 'align' => 'right'],
-            ['label' => 'Terbayar', 'x' => 470, 'w' => 150, 'align' => 'right'],
-            ['label' => 'Outstanding', 'x' => 620, 'w' => 186, 'align' => 'right'],
+            ['label' => 'Project Manager', 'x' => 36, 'w' => 170],
+            ['label' => 'Proyek', 'x' => 206, 'w' => 60, 'align' => 'center'],
+            ['label' => 'Total', 'x' => 266, 'w' => 108, 'align' => 'right'],
+            ['label' => 'Terbayar', 'x' => 374, 'w' => 108, 'align' => 'right'],
+            ['label' => 'Modal', 'x' => 482, 'w' => 108, 'align' => 'right'],
+            ['label' => 'Laba', 'x' => 590, 'w' => 108, 'align' => 'right'],
+            ['label' => 'Outstanding', 'x' => 698, 'w' => 108, 'align' => 'right'],
         ];
 
         $this->drawTableHeader($content, $y, $managerColumns);
@@ -348,6 +372,8 @@ class MonthlyReportController extends Controller
                 number_format($summary['project_count']),
                 $this->money((float) $summary['total_project']),
                 $this->money((float) $summary['total_paid']),
+                $this->money((float) $summary['total_capital']),
+                $this->money((float) $summary['total_profit']),
                 $this->money((float) $summary['total_outstanding']),
             ]);
             $y -= 22;
@@ -385,7 +411,7 @@ class MonthlyReportController extends Controller
                 continue;
             }
 
-            if ($y < 138) {
+            if ($y < 158) {
                 $pages[] = $content;
                 $content = '';
                 $y = $this->startPdfPage($content, $startDate, $endDate, $report, $filters);
@@ -394,7 +420,7 @@ class MonthlyReportController extends Controller
             }
 
             $this->drawMonthSummaryHeader($content, $y, $summary);
-            $y -= 34;
+            $y -= 54;
             $this->drawTableHeader($content, $y, $projectColumns);
             $y -= 22;
 
@@ -487,7 +513,7 @@ class MonthlyReportController extends Controller
         $this->pdfText($content, 96, 540, 'Laporan Bulanan Proyek dan Pembayaran', 9, 'F1', [0.45, 0.48, 0.54]);
         $this->pdfText($content, 610, 556, 'Periode', 8, 'F2', [0.45, 0.48, 0.54]);
         $this->pdfText($content, 610, 540, $startDate->format('d/m/Y') . ' - ' . $endDate->format('d/m/Y'), 10, 'F2', [0.18, 0.22, 0.28]);
-        $this->pdfText($content, 36, 512, 'Filter: PM ' . ($report['selectedManager']?->name ?? 'Semua') . ' | Jenis ' . ($filters['jenis_pekerjaan'] ?: 'Semua') . ' | Status ' . ($filters['status'] ?: 'Semua') . ' | Sort ' . $filters['sort'], 8, 'F1', [0.45, 0.48, 0.54]);
+        $this->pdfText($content, 36, 512, 'Filter: PM ' . $this->selectedManagerNames($report) . ' | Jenis ' . ($filters['jenis_pekerjaan'] ?: 'Semua') . ' | Status ' . ($filters['status'] ?: 'Semua') . ' | Sort ' . $filters['sort'], 8, 'F1', [0.45, 0.48, 0.54]);
 
         return 492;
     }
@@ -498,33 +524,45 @@ class MonthlyReportController extends Controller
             ['Total Proyek', number_format($report['projectCount'])],
             ['Total Sblm Bayar', $this->money($report['totalProjectValue'])],
             ['Pembayaran Masuk', $this->money($report['totalPaid'])],
+            ['Modal', $this->money($report['totalCapital'])],
+            ['Laba', $this->money($report['totalProfit'])],
             ['Outstanding', $this->money($report['totalOutstanding'])],
         ];
 
         foreach ($cards as $index => [$label, $value]) {
-            $x = 36 + ($index * 192);
-            $content .= "1 1 1 rg\n{$x} " . ($y - 58) . " 176 58 re f\n";
-            $content .= "0.86 0.89 0.96 RG\n{$x} " . ($y - 58) . " 176 58 re S\n";
-            $this->pdfText($content, $x + 14, $y - 22, $label, 8, 'F2', [0.45, 0.48, 0.54]);
-            $this->pdfText($content, $x + 14, $y - 44, $value, 13, 'F2', [0.18, 0.22, 0.28]);
+            $x = 36 + ($index * 128);
+            $content .= "1 1 1 rg\n{$x} " . ($y - 58) . " 118 58 re f\n";
+            $content .= "0.86 0.89 0.96 RG\n{$x} " . ($y - 58) . " 118 58 re S\n";
+            $this->pdfText($content, $x + 8, $y - 22, $label, 7, 'F2', [0.45, 0.48, 0.54]);
+            $this->pdfText($content, $x + 8, $y - 44, $value, 9, 'F2', [0.18, 0.22, 0.28]);
         }
     }
 
     private function drawMonthSummaryHeader(string &$content, int $y, array $summary): void
     {
-        $content .= "0.93 0.95 1 rg\n36 " . ($y - 26) . " 770 28 re f\n";
-        $content .= "0.80 0.84 0.96 RG\n36 " . ($y - 26) . " 770 28 re S\n";
-        $this->pdfText($content, 48, $y - 16, $summary['label'], 11, 'F2', [0.18, 0.22, 0.28]);
+        $content .= "0.93 0.95 1 rg\n36 " . ($y - 46) . " 770 48 re f\n";
+        $content .= "0.80 0.84 0.96 RG\n36 " . ($y - 46) . " 770 48 re S\n";
+        $this->pdfText($content, 48, $y - 15, $summary['label'], 11, 'F2', [0.18, 0.22, 0.28]);
+        $this->pdfText($content, 730, $y - 15, number_format($summary['project_count']) . ' proyek', 8, 'F2', [0.37, 0.47, 0.87]);
 
-        $totals = sprintf(
-            '%s proyek | Total %s | Uang Masuk %s | Outstanding %s',
-            number_format($summary['project_count']),
-            $this->money((float) $summary['total_project']),
-            $this->money((float) $summary['total_paid']),
-            $this->money((float) $summary['total_outstanding'])
-        );
+        $metrics = [
+            ['Total', $this->money((float) $summary['total_project'])],
+            ['Uang Masuk', $this->money((float) $summary['total_paid'])],
+            ['Modal', $this->money((float) $summary['total_capital'])],
+            ['Laba', $this->money((float) $summary['total_profit'])],
+            ['Outstanding', $this->money((float) $summary['total_outstanding'])],
+        ];
 
-        $this->pdfText($content, 382, $y - 16, $totals, 8, 'F2', [0.37, 0.47, 0.87]);
+        foreach ($metrics as $index => [$label, $value]) {
+            $x = 48 + ($index * 150);
+
+            if ($index > 0) {
+                $dividerX = $x - 10;
+                $content .= "0.80 0.84 0.96 RG\n{$dividerX} " . ($y - 40) . " 0 16 re S\n";
+            }
+
+            $this->pdfText($content, $x, $y - 34, $label . ' ' . $value, 7, 'F2', [0.37, 0.47, 0.87]);
+        }
     }
 
     private function drawSectionTitle(string &$content, int $y, string $title): void
@@ -540,7 +578,15 @@ class MonthlyReportController extends Controller
         $content .= "0.20 0.24 0.32 rg\n{$left} " . ($y - 18) . ' ' . ($right - $left) . " 22 re f\n";
 
         foreach ($columns as $column) {
-            $this->pdfText($content, $column['x'] + 5, $y - 11, $column['label'], 7, 'F2', [1, 1, 1]);
+            $x = $column['x'] + 5;
+
+            if (($column['align'] ?? null) === 'right') {
+                $x = $column['x'] + $column['w'] - 5 - $this->approxTextWidth($column['label'], 7);
+            } elseif (($column['align'] ?? null) === 'center') {
+                $x = $column['x'] + (($column['w'] - $this->approxTextWidth($column['label'], 7)) / 2);
+            }
+
+            $this->pdfText($content, $x, $y - 11, $column['label'], 7, 'F2', [1, 1, 1]);
         }
     }
 
@@ -590,23 +636,31 @@ class MonthlyReportController extends Controller
         return $names !== '' ? $names : ($project->jenis_pekerjaan ?? '-');
     }
 
-    private function managerSummaries($projects, $payments)
+    private function managerSummaries($projects, $payments, $capitals)
     {
         $paidByManager = $payments
             ->groupBy(fn ($payment) => $payment->project?->project_manager_id ?: 0)
             ->map(fn ($managerPayments) => (float) $managerPayments->sum('amount'));
+        $capitalByManager = $capitals
+            ->groupBy(fn ($capital) => $capital->project_manager_id ?: 0)
+            ->map(fn ($managerCapitals) => (float) $managerCapitals->sum('amount'));
 
         return $projects
             ->groupBy(fn ($project) => $project->project_manager_id ?: 0)
-            ->map(function ($managerProjects, $managerId) use ($paidByManager) {
+            ->map(function ($managerProjects, $managerId) use ($paidByManager, $capitalByManager) {
                 $firstProject = $managerProjects->first();
+                $totalPaid = (float) ($paidByManager[$managerId] ?? 0);
+                $totalCapital = (float) ($capitalByManager[$managerId] ?? 0);
+                $totalProject = (float) $managerProjects->sum('total_project');
 
                 return [
                     'id' => (int) $managerId,
                     'name' => $firstProject->projectManager->name ?? 'Tanpa PM',
                     'project_count' => $managerProjects->count(),
-                    'total_project' => (float) $managerProjects->sum('total_project'),
-                    'total_paid' => (float) ($paidByManager[$managerId] ?? 0),
+                    'total_project' => $totalProject,
+                    'total_paid' => $totalPaid,
+                    'total_capital' => $totalCapital,
+                    'total_profit' => $totalProject - $totalCapital,
                     'total_outstanding' => (float) $managerProjects->sum(fn ($project) => $project->outstanding_balance),
                 ];
             })
@@ -614,13 +668,14 @@ class MonthlyReportController extends Controller
             ->values();
     }
 
-    private function monthlySummaries($projects, $payments, Carbon $startDate, Carbon $endDate)
+    private function monthlySummaries($projects, $payments, $capitals, Carbon $startDate, Carbon $endDate)
     {
         $paidByProject = $payments
             ->groupBy('project_id')
             ->map(fn ($projectPayments) => (float) $projectPayments->sum('amount'));
 
         $projectsByMonth = $projects->groupBy(fn ($project) => $this->projectReportMonthKey($project, $startDate, $endDate));
+        $capitalByMonth = $capitals->groupBy(fn ($capital) => sprintf('%04d-%02d', $capital->tahun, $this->monthNumberFromName($capital->bulan) ?? 0));
         $cursor = $startDate->copy()->startOfMonth();
         $lastMonth = $endDate->copy()->startOfMonth();
         $summaries = collect();
@@ -628,14 +683,19 @@ class MonthlyReportController extends Controller
         while ($cursor->lte($lastMonth)) {
             $key = $cursor->format('Y-m');
             $monthProjects = $projectsByMonth->get($key, collect())->values();
+            $totalPaid = (float) $monthProjects->sum(fn ($project) => $paidByProject[$project->id] ?? 0);
+            $totalCapital = (float) $capitalByMonth->get($key, collect())->sum('amount');
+            $totalProject = (float) $monthProjects->sum('total_project');
 
             $summaries->push([
                 'key' => $key,
                 'label' => $this->monthNameFromNumber((int) $cursor->format('n')) . ' ' . $cursor->format('Y'),
                 'projects' => $monthProjects,
                 'project_count' => $monthProjects->count(),
-                'total_project' => (float) $monthProjects->sum('total_project'),
-                'total_paid' => (float) $monthProjects->sum(fn ($project) => $paidByProject[$project->id] ?? 0),
+                'total_project' => $totalProject,
+                'total_paid' => $totalPaid,
+                'total_capital' => $totalCapital,
+                'total_profit' => $totalProject - $totalCapital,
                 'total_outstanding' => (float) $monthProjects->sum(fn ($project) => $project->outstanding_balance),
             ]);
 

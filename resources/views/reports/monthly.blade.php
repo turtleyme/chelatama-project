@@ -38,7 +38,7 @@
                 <p class="mt-2 text-sm text-zinc-500">Data laporan mengikuti bulan/tahun proyek untuk periode {{ $startDate->format('d/m/Y') }} - {{ $endDate->format('d/m/Y') }}.</p>
             </div>
 
-            <form method="GET" action="{{ route('reports.monthly') }}" class="grid gap-3 md:grid-cols-2 xl:grid-cols-6">
+            <form method="GET" action="{{ route('reports.monthly') }}" class="grid gap-3 md:grid-cols-2 xl:grid-cols-7">
                 <div>
                     <label for="start_month" class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Dari Bulan</label>
                     <input id="start_month" type="month" name="start_month" min="2025-01" value="{{ $filters['start_month'] ?? $month }}" class="mt-2 block w-full rounded-xl border-zinc-200 py-3 text-sm text-[#2f3848] shadow-sm focus:border-[#5f78dd] focus:ring-[#5f78dd]">
@@ -48,11 +48,20 @@
                     <input id="end_month" type="month" name="end_month" min="2025-01" value="{{ $filters['end_month'] ?? $month }}" class="mt-2 block w-full rounded-xl border-zinc-200 py-3 text-sm text-[#2f3848] shadow-sm focus:border-[#5f78dd] focus:ring-[#5f78dd]">
                 </div>
                 <div>
-                    <label for="project_manager_id" class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Project Manager</label>
-                    <select id="project_manager_id" name="project_manager_id" class="mt-2 block w-full rounded-xl border-zinc-200 py-3 text-sm text-[#2f3848] shadow-sm focus:border-[#5f78dd] focus:ring-[#5f78dd]">
-                        <option value="">Semua PM</option>
+                    <label for="project_manager_id_1" class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Project Manager 1</label>
+                    <select id="project_manager_id_1" name="project_manager_ids[]" class="mt-2 block w-full rounded-xl border-zinc-200 py-3 text-sm text-[#2f3848] shadow-sm focus:border-[#5f78dd] focus:ring-[#5f78dd]">
+                        <option value="">Pilih PM</option>
                         @foreach($projectManagers as $manager)
-                            <option value="{{ $manager->id }}" @selected(($filters['project_manager_id'] ?? null) == $manager->id)>{{ $manager->name }}</option>
+                            <option value="{{ $manager->id }}" @selected(($filters['project_manager_ids'][0] ?? null) == $manager->id)>{{ $manager->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="project_manager_id_2" class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Project Manager 2</label>
+                    <select id="project_manager_id_2" name="project_manager_ids[]" class="mt-2 block w-full rounded-xl border-zinc-200 py-3 text-sm text-[#2f3848] shadow-sm focus:border-[#5f78dd] focus:ring-[#5f78dd]">
+                        <option value="">Tidak dipilih</option>
+                        @foreach($projectManagers as $manager)
+                            <option value="{{ $manager->id }}" @selected(($filters['project_manager_ids'][1] ?? null) == $manager->id)>{{ $manager->name }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -83,7 +92,7 @@
                     </select>
                 </div>
 
-                <div class="flex flex-wrap gap-3 md:col-span-2 xl:col-span-6">
+                <div class="flex flex-wrap gap-3 md:col-span-2 xl:col-span-7">
                     <button type="submit" class="rounded-xl bg-[#5f78dd] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4b66c7]">
                         Tampilkan
                     </button>
@@ -103,11 +112,13 @@
         </div>
     </section>
 
-    <section class="grid grid-cols-1 gap-4 md:grid-cols-4">
+    <section class="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-6">
         @foreach([
             ['label' => 'Total Proyek', 'value' => number_format($projectCount), 'color' => 'text-[#5f78dd]', 'bg' => 'bg-[#eef3ff]'],
             ['label' => 'Nilai Proyek', 'value' => 'Rp ' . number_format($totalProjectValue, 0, ',', '.'), 'color' => 'text-[#2f3848]', 'bg' => 'bg-white'],
             ['label' => 'Pembayaran Masuk', 'value' => 'Rp ' . number_format($totalPaid, 0, ',', '.'), 'color' => 'text-emerald-700', 'bg' => 'bg-emerald-50'],
+            ['label' => 'Modal', 'value' => 'Rp ' . number_format($totalCapital, 0, ',', '.'), 'color' => 'text-amber-700', 'bg' => 'bg-amber-50'],
+            ['label' => 'Laba', 'value' => 'Rp ' . number_format($totalProfit, 0, ',', '.'), 'color' => $totalProfit >= 0 ? 'text-sky-700' : 'text-rose-700', 'bg' => $totalProfit >= 0 ? 'bg-sky-50' : 'bg-rose-50'],
             ['label' => 'Outstanding', 'value' => 'Rp ' . number_format($totalOutstanding, 0, ',', '.'), 'color' => 'text-rose-700', 'bg' => 'bg-rose-50'],
         ] as $card)
             <div class="rounded-[20px] {{ $card['bg'] }} p-5 shadow-sm">
@@ -121,18 +132,18 @@
         <div class="flex flex-col gap-3 border-b border-zinc-100 px-5 py-4 md:flex-row md:items-center md:justify-between">
             <div class="flex flex-wrap items-center gap-3">
                 <h2 class="text-sm font-semibold text-[#2f3848]">
-                    {{ $selectedManager ? 'Ringkasan ' . $selectedManager->name : 'Ringkasan per Project Manager' }}
+                    {{ $selectedManagers->isNotEmpty() ? 'Ringkasan ' . $selectedManagers->pluck('name')->implode(' & ') : 'Ringkasan per Project Manager' }}
                 </h2>
                 <span class="rounded-full bg-[#eef3ff] px-3 py-1 text-xs font-semibold text-[#5f78dd]">
                     Total Sebelum Pembayaran: Rp {{ number_format($totalProjectValue, 0, ',', '.') }}
                 </span>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                @if(!$selectedManager)
+                @if($selectedManagers->isEmpty())
                     <span class="text-xs font-medium text-zinc-400">{{ number_format($managerSummaries->count()) }} PM</span>
                 @endif
-                @if($selectedManager)
-                    <a href="{{ route('reports.monthly', array_filter([...$filters, 'project_manager_id' => null], fn ($value) => filled($value))) }}" class="text-sm font-semibold text-[#5f78dd]">
+                @if($selectedManagers->isNotEmpty())
+                    <a href="{{ route('reports.monthly', array_filter([...$filters, 'project_manager_ids' => []], fn ($value) => filled($value))) }}" class="text-sm font-semibold text-[#5f78dd]">
                         Lihat semua PM
                     </a>
                 @endif
@@ -146,6 +157,8 @@
                         <th class="px-4 py-3 text-center">Jumlah Proyek</th>
                         <th class="px-4 py-3 text-right">Total Proyek Sebelum Pembayaran</th>
                         <th class="px-4 py-3 text-right">Pembayaran Masuk</th>
+                        <th class="px-4 py-3 text-right">Modal</th>
+                        <th class="px-4 py-3 text-right">Laba</th>
                         <th class="px-4 py-3 text-right">Outstanding</th>
                     </tr>
                 </thead>
@@ -154,7 +167,7 @@
                         <tr>
                             <td class="px-4 py-3 font-medium text-[#2f3848]">
                                 @if($summary['id'])
-                                    <a href="{{ route('reports.monthly', array_filter([...$filters, 'project_manager_id' => $summary['id']], fn ($value) => filled($value))) }}" class="transition hover:text-[#5f78dd]">
+                                    <a href="{{ route('reports.monthly', array_filter([...$filters, 'project_manager_ids' => [$summary['id']]], fn ($value) => filled($value))) }}" class="transition hover:text-[#5f78dd]">
                                         {{ $summary['name'] }}
                                     </a>
                                 @else
@@ -164,11 +177,13 @@
                             <td class="px-4 py-3 text-center font-semibold text-[#5f78dd]">{{ number_format($summary['project_count']) }}</td>
                             <td class="px-4 py-3 text-right">Rp {{ number_format($summary['total_project'], 0, ',', '.') }}</td>
                             <td class="px-4 py-3 text-right text-emerald-700">Rp {{ number_format($summary['total_paid'], 0, ',', '.') }}</td>
+                            <td class="px-4 py-3 text-right text-amber-700">Rp {{ number_format($summary['total_capital'], 0, ',', '.') }}</td>
+                            <td class="px-4 py-3 text-right {{ $summary['total_profit'] >= 0 ? 'text-sky-700' : 'text-rose-700' }}">Rp {{ number_format($summary['total_profit'], 0, ',', '.') }}</td>
                             <td class="px-4 py-3 text-right text-rose-700">Rp {{ number_format($summary['total_outstanding'], 0, ',', '.') }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-4 py-10 text-center text-zinc-500">Belum ada proyek untuk direkap pada periode ini.</td>
+                            <td colspan="7" class="px-4 py-10 text-center text-zinc-500">Belum ada proyek untuk direkap pada periode ini.</td>
                         </tr>
                     @endforelse
                 </tbody>

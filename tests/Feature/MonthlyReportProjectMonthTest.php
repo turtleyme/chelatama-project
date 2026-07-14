@@ -4,6 +4,7 @@ use App\Models\Client;
 use App\Models\Payment;
 use App\Models\Project;
 use App\Models\ProjectManager;
+use App\Models\ProjectMonthlyCapital;
 use App\Models\User;
 
 function createReportViewer(): User
@@ -109,4 +110,47 @@ test('monthly report pdf separates project tables by month', function () {
         ->toContain('Uang Masuk')
         ->toContain('Client Januari')
         ->toContain('Client Juni');
+});
+
+test('monthly report can filter two project managers including their capital', function () {
+    $user = createReportViewer();
+    $firstManager = ProjectManager::create(['name' => 'PM Satu']);
+    $secondManager = ProjectManager::create(['name' => 'PM Dua']);
+    $otherManager = ProjectManager::create(['name' => 'PM Lain']);
+
+    $firstProject = createMonthlyReportProject('Client Satu', 'Juni', '2026-06-10', null, $firstManager);
+    createMonthlyReportProject('Client Dua', 'Juni', '2026-06-11', null, $secondManager);
+    createMonthlyReportProject('Client Lain', 'Juni', '2026-06-12', null, $otherManager);
+
+    ProjectMonthlyCapital::create([
+        'project_manager_id' => $firstManager->id,
+        'bulan' => 'Juni',
+        'tahun' => 2026,
+        'amount' => 25000,
+    ]);
+    ProjectMonthlyCapital::create([
+        'project_manager_id' => $secondManager->id,
+        'bulan' => 'Juni',
+        'tahun' => 2026,
+        'amount' => 35000,
+    ]);
+
+    $response = $this->actingAs($user)->get(route('reports.monthly', [
+        'month' => '2026-06',
+        'project_manager_ids' => [$firstManager->id, $secondManager->id],
+    ]));
+
+    $response->assertOk();
+    $response->assertSee('Client Satu');
+    $response->assertSee('Client Dua');
+    $response->assertDontSee('Client Lain');
+    $response->assertViewHas('totalCapital', 60000.0);
+    $response->assertViewHas('totalProfit', 140000.0);
+
+    $firstProject->update(['total_project' => 150000]);
+
+    $this->actingAs($user)->get(route('reports.monthly', [
+        'month' => '2026-06',
+        'project_manager_ids' => [$firstManager->id, $secondManager->id],
+    ]))->assertOk()->assertViewHas('totalProfit', 190000.0);
 });
