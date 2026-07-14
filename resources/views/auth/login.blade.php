@@ -1,7 +1,7 @@
 <x-guest-layout>
     <div class="mb-8 text-center">
         <h1 class="text-3xl font-semibold text-[#5f78dd]">Sign in</h1>
-        <p class="mt-2 text-sm text-zinc-300">Masuk ke workspace Chelatama</p>
+        <p class="mt-2 text-sm text-zinc-500">Masuk ke workspace Chelatama</p>
     </div>
 
     <x-auth-session-status class="mb-5 rounded-2xl bg-[#eef3ff] px-4 py-3 text-center text-sm text-[#5f78dd]" :status="session('status')" />
@@ -10,9 +10,9 @@
         @csrf
 
         <div>
-            <label for="email" class="block text-xs font-medium text-zinc-300">Email</label>
+            <label for="email" class="block text-xs font-medium text-zinc-600">Email</label>
             <div class="relative mt-1">
-                <input id="email" class="block w-full border-0 border-b border-[#9fb0ef] bg-transparent px-0 py-2 pr-10 text-sm text-[#2f3848] shadow-none outline-none transition placeholder:text-zinc-300 focus:border-[#5f78dd] focus:ring-0" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" placeholder="email@example.com">
+                <input id="email" class="block w-full border-0 border-b border-[#9fb0ef] bg-transparent px-0 py-2 pr-10 text-sm text-[#2f3848] shadow-none outline-none transition placeholder:text-zinc-400 focus:border-[#5f78dd] focus:ring-0" type="email" name="email" value="{{ old('email') }}" required autofocus autocomplete="username" placeholder="email@example.com">
                 <span class="pointer-events-none absolute right-2 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full bg-[#9fb0ef] text-white">
                     <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
                 </span>
@@ -22,13 +22,13 @@
 
         <div>
             <div class="flex items-center justify-between gap-4">
-                <label for="password" class="block text-xs font-medium text-zinc-300">Password</label>
+                <label for="password" class="block text-xs font-medium text-zinc-600">Password</label>
                 @if (Route::has('password.request'))
                     <a class="text-xs font-medium text-[#9fb0ef] transition hover:text-[#5f78dd]" href="{{ route('password.request') }}">Forgot?</a>
                 @endif
             </div>
             <div class="relative mt-1">
-                <input id="password" class="password-field block w-full border-0 border-b border-[#9fb0ef] bg-transparent px-0 py-2 pr-10 text-sm text-[#2f3848] shadow-none outline-none transition placeholder:text-zinc-300 focus:border-[#5f78dd] focus:ring-0" type="password" name="password" required autocomplete="current-password" placeholder="********">
+                <input id="password" class="password-field block w-full border-0 border-b border-[#9fb0ef] bg-transparent px-0 py-2 pr-10 text-sm text-[#2f3848] shadow-none outline-none transition placeholder:text-zinc-400 focus:border-[#5f78dd] focus:ring-0" type="password" name="password" required autocomplete="current-password" placeholder="********">
                 <button type="button" id="toggle-password" class="absolute right-1 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-full text-[#9fb0ef] transition hover:bg-[#eef3ff] hover:text-[#5f78dd]" aria-label="Tampilkan password" aria-pressed="false">
                     <svg class="h-4 w-4 password-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/>
