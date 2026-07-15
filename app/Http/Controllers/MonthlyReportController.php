@@ -406,12 +406,17 @@ class MonthlyReportController extends Controller
             $y -= 22;
         }
 
+        $hasRenderedMonth = false;
+
         foreach ($report['monthlySummaries'] as $summary) {
             if ($summary['projects']->isEmpty()) {
                 continue;
             }
 
-            if ($y < 158) {
+            // Keep different months on different pages. A month may still span
+            // multiple pages when it has more rows than one page can contain,
+            // but the following month must never share its last page.
+            if ($hasRenderedMonth || $y < 158) {
                 $pages[] = $content;
                 $content = '';
                 $y = $this->startPdfPage($content, $startDate, $endDate, $report, $filters);
@@ -450,6 +455,7 @@ class MonthlyReportController extends Controller
             }
 
             $y -= 14;
+            $hasRenderedMonth = true;
         }
 
         $pages[] = $content;

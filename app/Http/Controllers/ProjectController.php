@@ -152,6 +152,8 @@ class ProjectController extends Controller
             'location_longitude' => 'nullable|numeric|between:-180,180',
             'work_type_ids' => 'nullable|array',
             'work_type_ids.*' => 'integer|exists:work_types,id',
+            'new_work_type_name' => 'nullable|string|max:255',
+            'new_work_type_category' => 'nullable|string|max:255',
             'qty' => 'nullable|integer|min:0',
             'total_project' => 'nullable|numeric|min:0',
             'payment_type' => 'required|in:lunas,cicil',
@@ -178,6 +180,24 @@ class ProjectController extends Controller
             : ($data['batch'] ?? $this->nextBatchForClient($client));
 
         $workTypeIds = $data['work_type_ids'] ?? [];
+        $newWorkTypeName = trim((string) ($data['new_work_type_name'] ?? ''));
+
+        if ($newWorkTypeName !== '') {
+            $newWorkType = WorkType::query()
+                ->whereRaw('LOWER(name) = ?', [Str::lower($newWorkTypeName)])
+                ->first();
+
+            if (! $newWorkType) {
+                $newCategory = trim((string) ($data['new_work_type_category'] ?? ''));
+                $newWorkType = WorkType::create([
+                    'name' => $newWorkTypeName,
+                    'category' => $newCategory !== '' ? $newCategory : null,
+                ]);
+            }
+
+            $workTypeIds[] = $newWorkType->id;
+            $workTypeIds = array_values(array_unique($workTypeIds));
+        }
         $dpAccount = ! empty($data['dp_payment_account_id'])
             ? PaymentAccount::findOrFail($data['dp_payment_account_id'])
             : null;
@@ -190,7 +210,7 @@ class ProjectController extends Controller
             'proof' => $request->file('dp_proof'),
         ];
 
-        unset($data['work_type_ids'], $data['dp_amount'], $data['dp_payment_account_id'], $data['dp_destination'], $data['dp_account_name'], $data['dp_account_number'], $data['dp_note'], $data['dp_proof']);
+        unset($data['work_type_ids'], $data['new_work_type_name'], $data['new_work_type_category'], $data['dp_amount'], $data['dp_payment_account_id'], $data['dp_destination'], $data['dp_account_name'], $data['dp_account_number'], $data['dp_note'], $data['dp_proof']);
         $data['jenis_pekerjaan'] = $this->workTypeSummary($workTypeIds);
         $data['bulan'] = $this->normalizeProjectMonth($data['bulan'] ?? null);
         $data['tahun'] = $data['tahun'] ?? Carbon::parse($data['start_date'])->year;

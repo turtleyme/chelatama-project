@@ -133,6 +133,23 @@
                             @endforelse
                         </div>
                         <x-input-error :messages="$errors->get('work_type_ids')" class="mt-2" />
+
+                        <div class="mt-4 rounded-2xl border border-dashed border-[#b8c6ff] bg-[#f7f9ff] p-4">
+                            <p class="text-sm font-semibold text-[#2f3848]">Tambah jenis pekerjaan baru</p>
+                            <p class="mt-1 text-xs text-zinc-400">Isi jika jenis yang dibutuhkan belum tersedia. Jenis baru akan otomatis dipilih untuk proyek ini.</p>
+                            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+                                <div>
+                                    <label for="new_work_type_name" class="text-xs font-semibold text-zinc-500">Nama Jenis</label>
+                                    <input id="new_work_type_name" name="new_work_type_name" value="{{ old('new_work_type_name') }}" placeholder="Contoh: Kanopi Kaca" class="mt-2 block w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm font-medium text-[#2f3848] shadow-sm outline-none placeholder:text-zinc-300 focus:border-[#b8c6ff] focus:ring-4 focus:ring-[#eef3ff]">
+                                    <x-input-error :messages="$errors->get('new_work_type_name')" class="mt-2" />
+                                </div>
+                                <div>
+                                    <label for="new_work_type_category" class="text-xs font-semibold text-zinc-500">Kategori (opsional)</label>
+                                    <input id="new_work_type_category" name="new_work_type_category" value="{{ old('new_work_type_category') }}" placeholder="Contoh: Kaca" class="mt-2 block w-full rounded-xl border border-zinc-200 bg-white px-4 py-3 text-sm font-medium text-[#2f3848] shadow-sm outline-none placeholder:text-zinc-300 focus:border-[#b8c6ff] focus:ring-4 focus:ring-[#eef3ff]">
+                                    <x-input-error :messages="$errors->get('new_work_type_category')" class="mt-2" />
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="md:col-span-2">
