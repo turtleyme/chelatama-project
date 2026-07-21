@@ -72,6 +72,11 @@ class Project extends Model
         return $this->hasMany(ProjectLog::class);
     }
 
+    public function monthlyCapitals()
+    {
+        return $this->hasMany(ProjectMonthlyCapital::class);
+    }
+
     /* ======================
      |  ACCESSORS
      ====================== */

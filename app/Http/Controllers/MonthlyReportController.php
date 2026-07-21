@@ -389,16 +389,20 @@ class MonthlyReportController extends Controller
         $this->drawSectionTitle($content, $y, 'Daftar Proyek');
         $y -= 24;
 
+        // Keep the full table inside the 770pt printable landscape area.
+        // No. Penawaran is intentionally placed next to the client so clients
+        // with identical names can still be identified unambiguously.
         $projectColumns = [
-            ['label' => 'No', 'x' => 36, 'w' => 28, 'align' => 'center'],
-            ['label' => 'Client', 'x' => 64, 'w' => 118],
-            ['label' => 'Batch', 'x' => 182, 'w' => 42, 'align' => 'center'],
-            ['label' => 'PM', 'x' => 224, 'w' => 96],
-            ['label' => 'Jenis', 'x' => 320, 'w' => 120],
-            ['label' => 'Status', 'x' => 440, 'w' => 64],
-            ['label' => 'Nilai', 'x' => 504, 'w' => 86, 'align' => 'right'],
-            ['label' => 'Terbayar', 'x' => 590, 'w' => 86, 'align' => 'right'],
-            ['label' => 'Outstanding', 'x' => 676, 'w' => 130, 'align' => 'right'],
+            ['label' => 'No', 'x' => 36, 'w' => 24, 'align' => 'center'],
+            ['label' => 'No Penawaran', 'x' => 60, 'w' => 102],
+            ['label' => 'Client', 'x' => 162, 'w' => 100],
+            ['label' => 'Proyek', 'x' => 262, 'w' => 86],
+            ['label' => 'PM', 'x' => 348, 'w' => 74],
+            ['label' => 'Jenis', 'x' => 422, 'w' => 82],
+            ['label' => 'B', 'x' => 504, 'w' => 24, 'align' => 'center'],
+            ['label' => 'Nilai', 'x' => 528, 'w' => 84, 'align' => 'right'],
+            ['label' => 'Terbayar', 'x' => 612, 'w' => 84, 'align' => 'right'],
+            ['label' => 'Sisa', 'x' => 696, 'w' => 110, 'align' => 'right'],
         ];
 
         if ($report['monthlySummaries']->every(fn ($summary) => $summary['projects']->isEmpty())) {
@@ -442,11 +446,12 @@ class MonthlyReportController extends Controller
 
                 $this->drawTableRow($content, $y, $projectColumns, [
                     $index + 1,
-                    Str::limit($project->client->name ?? $project->project_name, 28, ''),
-                    'B' . ($project->batch ?? 1),
-                    Str::limit($project->projectManager->name ?? '-', 22, ''),
-                    Str::limit($this->projectWorkTypeNames($project), 30, ''),
-                    $this->statusLabel($project->status),
+                    Str::limit($project->no_penawaran ?: '-', 23, ''),
+                    Str::limit($project->client->name ?? $project->project_name, 21, ''),
+                    Str::limit($project->project_name ?: ($project->lokasi ?: '-'), 18, ''),
+                    Str::limit($project->projectManager->name ?? '-', 16, ''),
+                    Str::limit($this->projectWorkTypeNames($project), 18, ''),
+                    $project->batch ?? 1,
                     $this->money((float) $project->total_project),
                     $this->money((float) $project->total_paid),
                     $this->money((float) $project->outstanding_balance),

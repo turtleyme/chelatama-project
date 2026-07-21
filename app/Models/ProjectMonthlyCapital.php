@@ -10,6 +10,7 @@ class ProjectMonthlyCapital extends Model
     use HasFactory;
 
     protected $fillable = [
+        'project_id',
         'project_manager_id',
         'bulan',
         'tahun',
@@ -25,5 +26,10 @@ class ProjectMonthlyCapital extends Model
     public function projectManager()
     {
         return $this->belongsTo(ProjectManager::class);
+    }
+
+    public function project()
+    {
+        return $this->belongsTo(Project::class);
     }
 }

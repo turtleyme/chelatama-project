@@ -23,7 +23,7 @@ function createReportExporter(): User
     ]);
 }
 
-function createMonthlyReportProject(string $clientName, string $month, string $startDate, ?string $endDate, ProjectManager $manager): Project
+function createMonthlyReportProject(string $clientName, string $month, string $startDate, ?string $endDate, ProjectManager $manager, ?string $quotationNumber = null): Project
 {
     $client = Client::create([
         'name' => $clientName,
@@ -31,6 +31,7 @@ function createMonthlyReportProject(string $clientName, string $month, string $s
     ]);
 
     return Project::create([
+        'no_penawaran' => $quotationNumber,
         'project_name' => $clientName,
         'project_manager_id' => $manager->id,
         'client_id' => $client->id,
@@ -93,7 +94,7 @@ test('monthly report pdf separates project tables by month', function () {
     $user = createReportExporter();
     $manager = ProjectManager::create(['name' => 'Mas Anas']);
 
-    createMonthlyReportProject('Client Januari', 'Januari', '2026-01-10', null, $manager);
+    createMonthlyReportProject('Client Januari', 'Januari', '2026-01-10', null, $manager, '001/CT/PEN/I/2026');
     createMonthlyReportProject('Client Juni', 'Juni', '2026-06-10', null, $manager);
 
     $response = $this->actingAs($user)->get(route('reports.monthly.pdf', [
@@ -108,6 +109,8 @@ test('monthly report pdf separates project tables by month', function () {
         ->toContain('Januari 2026')
         ->toContain('Juni 2026')
         ->toContain('Uang Masuk')
+        ->toContain('No Penawaran')
+        ->toContain('001/CT/PEN/I/2026')
         ->toContain('Client Januari')
         ->toContain('Client Juni');
 });

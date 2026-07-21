@@ -195,12 +195,25 @@
         <div class="border-b border-zinc-100 px-5 py-4">
             <h2 class="text-sm font-semibold text-[#2f3848]">Daftar Proyek</h2>
         </div>
-        <div class="overflow-x-auto">
-            <table class="min-w-[1180px] w-full text-sm">
+        <div class="monthly-project-table overflow-x-auto">
+            <table class="w-full min-w-[1360px] table-fixed text-sm">
+                <colgroup>
+                    <col class="w-[220px]">
+                    <col class="w-[180px]">
+                    <col class="w-[210px]">
+                    <col class="w-[150px]">
+                    <col class="w-[180px]">
+                    <col class="w-[80px]">
+                    <col class="w-[145px]">
+                    <col class="w-[145px]">
+                    <col class="w-[145px]">
+                    <col class="w-[110px]">
+                </colgroup>
                 <thead class="bg-zinc-50 text-left text-xs uppercase tracking-wide text-zinc-500">
                     <tr>
-                        <th class="sticky left-0 z-10 bg-zinc-50 px-4 py-3">Client</th>
-                        <th class="px-4 py-3">No Penawaran</th>
+                        <th class="monthly-client sticky left-0 z-20 bg-zinc-50 px-4 py-3">Client</th>
+                        <th class="monthly-quotation sticky left-[220px] z-20 bg-zinc-50 px-4 py-3">No Penawaran</th>
+                        <th class="px-4 py-3">Proyek / Lokasi</th>
                         <th class="px-4 py-3">PM</th>
                         <th class="px-4 py-3">Jenis</th>
                         <th class="px-4 py-3 text-center">Batch</th>
@@ -213,15 +226,25 @@
                 <tbody class="divide-y divide-zinc-100">
                     @forelse($projects as $project)
                         <tr>
-                            <td class="sticky left-0 bg-white px-4 py-3 font-medium text-[#2f3848]">
+                            <td class="monthly-client sticky left-0 z-10 bg-white px-4 py-3 align-top font-medium text-[#2f3848]">
                                 <div class="min-w-[180px]">
                                     {{ $project->client->name ?? $project->project_name }}
                                     <p class="mt-1 text-xs font-normal text-zinc-400">#{{ $loop->iteration }}</p>
                                 </div>
                             </td>
-                            <td class="px-4 py-3 text-zinc-600">{{ $project->no_penawaran ?? '-' }}</td>
-                            <td class="px-4 py-3 text-zinc-600">{{ $project->projectManager->name ?? '-' }}</td>
-                            <td class="px-4 py-3 text-zinc-600">
+                            <td class="monthly-quotation sticky left-[220px] z-10 bg-white px-4 py-3 align-top">
+                                <span class="inline-flex max-w-full break-all rounded-lg bg-[#eef3ff] px-2.5 py-1 text-xs font-semibold text-[#526bc7]">
+                                    {{ $project->no_penawaran ?: 'Tanpa No. Penawaran' }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 align-top text-zinc-600">
+                                <p class="break-words font-medium text-[#2f3848]">{{ $project->project_name ?: '-' }}</p>
+                                @if($project->lokasi)
+                                    <p class="mt-1 break-words text-xs text-zinc-400">{{ $project->lokasi }}</p>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 align-top text-zinc-600">{{ $project->projectManager->name ?? '-' }}</td>
+                            <td class="px-4 py-3 align-top text-zinc-600">
                                 {{ $project->workTypes->pluck('name')->filter()->implode(', ') ?: ($project->jenis_pekerjaan ?? '-') }}
                             </td>
                             <td class="px-4 py-3 text-center text-zinc-600">Batch {{ $project->batch ?? 1 }}</td>
@@ -232,7 +255,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="px-4 py-10 text-center text-zinc-500">Belum ada proyek pada periode ini.</td>
+                            <td colspan="10" class="px-4 py-10 text-center text-zinc-500">Belum ada proyek pada periode ini.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -244,6 +267,11 @@
 
 <style>
 @media print {
+    @page {
+        size: A4 landscape;
+        margin: 10mm;
+    }
+
     body {
         background: #fff !important;
     }
@@ -261,6 +289,38 @@
     div {
         box-shadow: none !important;
     }
+
+    .monthly-project-table {
+        overflow: visible !important;
+    }
+
+    .monthly-project-table table {
+        min-width: 0 !important;
+        width: 100% !important;
+        table-layout: fixed !important;
+        font-size: 7px !important;
+    }
+
+    .monthly-project-table th,
+    .monthly-project-table td {
+        position: static !important;
+        padding: 4px 3px !important;
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-break: break-word !important;
+        vertical-align: top !important;
+    }
+
+    .monthly-project-table col:nth-child(1) { width: 12%; }
+    .monthly-project-table col:nth-child(2) { width: 13%; }
+    .monthly-project-table col:nth-child(3) { width: 13%; }
+    .monthly-project-table col:nth-child(4) { width: 10%; }
+    .monthly-project-table col:nth-child(5) { width: 11%; }
+    .monthly-project-table col:nth-child(6) { width: 5%; }
+    .monthly-project-table col:nth-child(7),
+    .monthly-project-table col:nth-child(8),
+    .monthly-project-table col:nth-child(9) { width: 10%; }
+    .monthly-project-table col:nth-child(10) { width: 6%; }
 }
 </style>
 @endsection
