@@ -110,3 +110,34 @@ test('outstanding of exactly five thousand is still counted', function () {
     expect($project->fresh()->outstanding_balance)->toBe(5000.0)
         ->and($project->fresh()->status)->toBe('on-progress');
 });
+
+test('payment requires a project total before it can be stored', function () {
+    $user = createPaymentCreator();
+    $project = createPayableProject();
+    $project->update(['total_project' => 0]);
+
+    $response = $this->actingAs($user)->post(route('projects.payments.store', $project), [
+        'payment_stage' => 'dp',
+        'payment_destination' => 'BCA',
+        'amount' => 250000,
+        'payment_date' => '2026-01-15',
+    ]);
+
+    $response->assertSessionHasErrors('revised_total_project');
+    expect(Payment::count())->toBe(0);
+});
+
+test('payment cannot make the paid amount exceed the project total', function () {
+    $user = createPaymentCreator();
+    $project = createPayableProject();
+
+    $response = $this->actingAs($user)->post(route('projects.payments.store', $project), [
+        'payment_stage' => 'pelunasan',
+        'payment_destination' => 'BCA',
+        'amount' => 1000001,
+        'payment_date' => '2026-01-15',
+    ]);
+
+    $response->assertSessionHasErrors('amount');
+    expect(Payment::count())->toBe(0);
+});

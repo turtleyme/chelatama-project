@@ -8,7 +8,8 @@
 @php
     $clientName = $project->client->name ?? $project->project_name;
     $workTypes = $project->workTypes->pluck('name')->filter()->implode(', ') ?: ($project->jenis_pekerjaan ?? '-');
-    $paidPercent = ($project->total_project ?? 0) > 0 ? min(100, round(($project->total_paid / $project->total_project) * 100)) : 0;
+    $hasProjectTotal = (float) ($project->total_project ?? 0) > 0;
+    $paidPercent = $hasProjectTotal ? min(100, round(($project->total_paid / $project->total_project) * 100)) : null;
     $inputClass = 'mt-2 block w-full rounded-2xl border-zinc-200 bg-white px-4 py-3 text-sm text-[#2f3848] shadow-sm transition focus:border-[#5f78dd] focus:ring-[#5f78dd]';
     $labelClass = 'text-xs font-semibold uppercase tracking-wide text-zinc-500';
     $canCreatePayment = auth()->user()->hasPermission('payments.create');
@@ -46,9 +47,9 @@
         <div class="mt-6 grid gap-4 md:grid-cols-4">
             <div class="rounded-2xl bg-[#eef3ff] p-5">
                 <p class="text-xs font-semibold uppercase tracking-wide text-[#5f78dd]">Progress bayar</p>
-                <p class="mt-2 text-2xl font-semibold text-[#2f3848]">{{ $paidPercent }}%</p>
+                <p class="mt-2 text-2xl font-semibold text-[#2f3848]">{{ $paidPercent !== null ? $paidPercent.'%' : '-' }}</p>
                 <div class="mt-4 h-2 rounded-full bg-white">
-                    <div class="h-2 rounded-full bg-[#5f78dd]" style="width: {{ $paidPercent }}%"></div>
+                    <div class="h-2 rounded-full bg-[#5f78dd]" style="width: {{ $paidPercent ?? 0 }}%"></div>
                 </div>
             </div>
             <div class="rounded-2xl bg-white p-5 ring-1 ring-zinc-100">
@@ -61,9 +62,18 @@
             </div>
             <div class="rounded-2xl bg-rose-50 p-5">
                 <p class="text-xs font-semibold uppercase tracking-wide text-rose-600">Outstanding</p>
-                <p class="mt-3 text-lg font-semibold text-rose-700">Rp {{ number_format($project->outstanding_balance, 0, ',', '.') }}</p>
+                <p class="mt-3 text-lg font-semibold text-rose-700">{{ $hasProjectTotal ? 'Rp '.number_format($project->outstanding_balance, 0, ',', '.') : '-' }}</p>
             </div>
         </div>
+
+        @if(! $hasProjectTotal && $project->total_paid > 0)
+            <div class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-800">
+                Total proyek belum diisi, sehingga progress dan outstanding belum dapat dihitung.
+                @if($canUpdateProject)
+                    <a href="{{ route('projects.edit', ['project' => $project, 'return_to' => 'project_payments']) }}" class="font-semibold underline underline-offset-2">Isi total proyek sekarang</a>.
+                @endif
+            </div>
+        @endif
     </section>
 
     @if(session('success'))

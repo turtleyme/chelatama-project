@@ -47,6 +47,19 @@
         <div class="rounded-2xl border border-rose-100 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700">{{ session('error') }}</div>
     @endif
 
+    @if($progressReminderCount > 0)
+        <div class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-amber-800" role="alert">
+            <svg class="mt-0.5 h-5 w-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 9v4m0 4h.01" />
+                <path d="M10.3 3.7 2.6 17a2 2 0 0 0 1.7 3h15.4a2 2 0 0 0 1.7-3L13.7 3.7a2 2 0 0 0-3.4 0Z" />
+            </svg>
+            <div>
+                <p class="text-sm font-semibold">Reminder proyek berjalan terlalu lama</p>
+                <p class="mt-1 text-xs leading-5">{{ $progressReminderCount }} proyek masih On Progress lebih dari 1 bulan. Baris terkait ditandai agar mudah ditindaklanjuti.</p>
+            </div>
+        </div>
+    @endif
+
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-zinc-500">Monitoring proyek berdasarkan nama client, batch, dan project manager.</p>
     </div>
@@ -71,7 +84,8 @@
                         </div>
                         <div>
                             <label for="import_year" class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Tahun CSV</label>
-                            <input id="import_year" type="number" name="import_year" value="{{ old('import_year', now()->year) }}" min="2025" max="2100" class="mt-2 block w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-[#2f3848]">
+                            <input id="import_year" type="number" name="import_year" value="{{ old('import_year') }}" min="2025" max="2100" placeholder="Contoh: 2025" required class="mt-2 block w-full rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm text-[#2f3848]">
+                            <p class="mt-1 text-xs text-zinc-500">Wajib diisi sesuai tahun data CSV agar proyek tidak masuk ke tahun yang salah.</p>
                             <x-input-error :messages="$errors->get('import_year')" class="mt-2" />
                         </div>
                     </div>
@@ -130,20 +144,10 @@
                 <x-input-error :messages="$errors->get('batch')" class="mt-2" />
             </div>
 
-            <div>
-                <label for="quick_bulan" class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Bulan</label>
-                <select id="quick_bulan" name="bulan" class="mt-2 block w-full rounded-xl border-zinc-200 py-3 text-sm text-[#2f3848] shadow-sm focus:border-[#5f78dd] focus:ring-[#5f78dd]">
-                    <option value="">Pilih bulan</option>
-                    @foreach($months as $month)
-                        <option value="{{ $month }}" @selected(old('bulan') === $month)>{{ $month }}</option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div>
-                <label for="quick_tahun" class="text-xs font-semibold uppercase tracking-wide text-zinc-500">Tahun</label>
-                <input id="quick_tahun" type="number" name="tahun" value="{{ old('tahun', now()->year) }}" min="2025" max="2100" class="mt-2 block w-full rounded-xl border-zinc-200 py-3 text-sm text-[#2f3848] shadow-sm focus:border-[#5f78dd] focus:ring-[#5f78dd]">
-                <x-input-error :messages="$errors->get('tahun')" class="mt-2" />
+            <div class="rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3">
+                <p class="text-xs font-semibold uppercase tracking-wide text-indigo-700">Bulan Proyek Otomatis</p>
+                <p id="quick-project-period" class="mt-2 text-sm font-semibold text-[#2f3848]">Mengikuti tanggal DP</p>
+                <p class="mt-1 text-xs text-zinc-500">Bulan dan tahun tidak perlu dipilih manual.</p>
             </div>
 
             <div>
@@ -369,10 +373,15 @@
                 </thead>
                 <tbody class="divide-y divide-zinc-100">
                 @forelse ($projects as $index => $project)
-                    <tr class="hover:bg-zinc-50">
+                    <tr class="{{ $project->needs_progress_reminder ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-zinc-50' }}">
                         <td class="px-5 py-3 text-zinc-500">{{ $projects->firstItem() + $index }}</td>
                         <td class="px-5 py-3 font-medium text-zinc-950">
                             {{ $project->client->name ?? $project->project_name }}
+                            @if($project->needs_progress_reminder)
+                                <div class="mt-1 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                    Reminder: {{ $project->progress_days }} hari berjalan
+                                </div>
+                            @endif
                             @if($project->no_penawaran)
                                 <div class="text-xs text-zinc-500">{{ $project->no_penawaran }}</div>
                             @endif
@@ -499,5 +508,18 @@ function syncQuickAutoBatch() {
 quickClientName?.addEventListener('input', syncQuickAutoBatch);
 quickAutoBatchToggle?.addEventListener('change', syncQuickAutoBatch);
 syncQuickAutoBatch();
+
+const quickStartDate = document.getElementById('quick_start_date');
+const quickProjectPeriod = document.getElementById('quick-project-period');
+const projectMonthNames = @json($monthNamesByNumber);
+
+function syncQuickProjectPeriod() {
+    if (!quickStartDate?.value || !quickProjectPeriod) return;
+    const [year, month] = quickStartDate.value.split('-').map(Number);
+    quickProjectPeriod.innerText = `${projectMonthNames[month]} ${year}`;
+}
+
+quickStartDate?.addEventListener('change', syncQuickProjectPeriod);
+syncQuickProjectPeriod();
 </script>
 @endsection

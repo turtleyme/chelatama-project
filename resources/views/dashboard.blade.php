@@ -39,6 +39,33 @@
 @endphp
 
 <div class="space-y-6">
+    @if($progressReminders->isNotEmpty())
+        <section class="rounded-[24px] border border-amber-200 bg-amber-50 p-6 shadow-sm" role="alert">
+            <div class="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-amber-700">Reminder</p>
+                    <h2 class="mt-1 text-lg font-semibold text-amber-950">{{ $progressReminders->count() }} proyek On Progress lebih dari 1 bulan</h2>
+                    <p class="mt-1 text-sm text-amber-800">Periksa progres proyek berikut dan perbarui status atau tanggal penyelesaiannya.</p>
+                </div>
+                <a href="{{ route('projects.index', ['status' => 'on-progress']) }}" class="inline-flex h-10 shrink-0 items-center justify-center rounded-xl bg-amber-700 px-4 text-sm font-semibold text-white transition hover:bg-amber-800">
+                    Lihat proyek
+                </a>
+            </div>
+
+            <div class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                @foreach($progressReminders->take(6) as $project)
+                    <a href="{{ route('projects.show', $project) }}" class="rounded-2xl border border-amber-200 bg-white/80 p-4 transition hover:bg-white">
+                        <div class="flex items-start justify-between gap-3">
+                            <p class="font-semibold text-[#2f3848]">{{ $project->client->name ?? $project->project_name }}</p>
+                            <span class="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-800">{{ $project->progress_days }} hari</span>
+                        </div>
+                        <p class="mt-2 text-xs text-zinc-500">Mulai {{ $project->start_date->translatedFormat('d M Y') }} · {{ $project->projectManager->name ?? 'PM belum ditentukan' }}</p>
+                    </a>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_330px]">
         <section class="rounded-[24px] bg-white p-6 shadow-sm md:p-8">
             <div class="grid items-center gap-6 md:grid-cols-[1fr_260px]">

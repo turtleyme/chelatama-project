@@ -74,20 +74,10 @@
                     <x-input-error :messages="$errors->get('batch')" class="mt-2" />
                 </div>
 
-                <div>
-                    <label for="bulan" class="{{ $labelClass }}">Bulan</label>
-                    <select id="bulan" name="bulan" class="{{ $inputClass }}">
-                        <option value="">Please Select</option>
-                        @foreach($months as $month)
-                            <option value="{{ $month }}" @selected(old('bulan', $project->bulan) === $month)>{{ $month }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div>
-                    <label for="tahun" class="{{ $labelClass }}">Tahun Proyek</label>
-                    <input id="tahun" type="number" name="tahun" value="{{ old('tahun', $project->tahun ?? $project->start_date?->format('Y') ?? now()->year) }}" min="2025" max="2100" class="{{ $inputClass }}">
-                    <x-input-error :messages="$errors->get('tahun')" class="mt-2" />
+                <div class="rounded-2xl border border-indigo-100 bg-indigo-50 p-4 md:col-span-2">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-indigo-700">Periode Proyek</p>
+                    <p class="mt-2 text-sm font-semibold text-[#2f3848]">{{ $project->bulan }} {{ $project->tahun }}</p>
+                    <p class="mt-1 text-xs text-zinc-500">Otomatis mengikuti tanggal DP pertama.</p>
                 </div>
 
                 <div>

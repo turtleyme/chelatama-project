@@ -390,15 +390,14 @@ class MonthlyReportController extends Controller
         $y -= 24;
 
         // Keep the full table inside the 770pt printable landscape area.
-        // No. Penawaran is intentionally placed next to the client so clients
-        // with identical names can still be identified unambiguously.
+        // Projects are rendered on a separate page for each project manager,
+        // so repeating the PM in every row would only make the table busier.
         $projectColumns = [
             ['label' => 'No', 'x' => 36, 'w' => 24, 'align' => 'center'],
             ['label' => 'No Penawaran', 'x' => 60, 'w' => 102],
-            ['label' => 'Client', 'x' => 162, 'w' => 100],
-            ['label' => 'Proyek', 'x' => 262, 'w' => 86],
-            ['label' => 'PM', 'x' => 348, 'w' => 74],
-            ['label' => 'Jenis', 'x' => 422, 'w' => 82],
+            ['label' => 'Client', 'x' => 162, 'w' => 124],
+            ['label' => 'Proyek', 'x' => 286, 'w' => 112],
+            ['label' => 'Jenis', 'x' => 398, 'w' => 106],
             ['label' => 'B', 'x' => 504, 'w' => 24, 'align' => 'center'],
             ['label' => 'Nilai', 'x' => 528, 'w' => 84, 'align' => 'right'],
             ['label' => 'Terbayar', 'x' => 612, 'w' => 84, 'align' => 'right'],
@@ -410,57 +409,57 @@ class MonthlyReportController extends Controller
             $y -= 22;
         }
 
-        $hasRenderedMonth = false;
-
         foreach ($report['monthlySummaries'] as $summary) {
             if ($summary['projects']->isEmpty()) {
                 continue;
             }
 
-            // Keep different months on different pages. A month may still span
-            // multiple pages when it has more rows than one page can contain,
-            // but the following month must never share its last page.
-            if ($hasRenderedMonth || $y < 158) {
+            $projectsByManager = $summary['projects']
+                ->groupBy(fn ($project) => $project->project_manager_id ?: 0)
+                ->sortBy(fn ($projects) => $projects->first()->projectManager->name ?? 'Tanpa PM');
+
+            foreach ($projectsByManager as $managerProjects) {
+                // A project manager always starts on a fresh page. This keeps
+                // one PM's projects from being visually mixed with another.
                 $pages[] = $content;
                 $content = '';
                 $y = $this->startPdfPage($content, $startDate, $endDate, $report, $filters);
-                $this->drawSectionTitle($content, $y, 'Daftar Proyek');
+
+                $managerName = $managerProjects->first()->projectManager->name ?? 'Tanpa PM';
+                $this->drawSectionTitle($content, $y, 'Daftar Proyek - ' . $summary['label']);
                 $y -= 24;
-            }
+                $this->drawSectionTitle($content, $y, 'PM: ' . $managerName);
+                $y -= 24;
+                $this->drawTableHeader($content, $y, $projectColumns);
+                $y -= 22;
 
-            $this->drawMonthSummaryHeader($content, $y, $summary);
-            $y -= 54;
-            $this->drawTableHeader($content, $y, $projectColumns);
-            $y -= 22;
+                foreach ($managerProjects->values() as $index => $project) {
+                    if ($y < 92) {
+                        $pages[] = $content;
+                        $content = '';
+                        $y = $this->startPdfPage($content, $startDate, $endDate, $report, $filters);
+                        $this->drawSectionTitle($content, $y, $summary['label'] . ' - PM: ' . $managerName);
+                        $y -= 24;
+                        $this->drawTableHeader($content, $y, $projectColumns);
+                        $y -= 22;
+                    }
 
-            foreach ($summary['projects'] as $index => $project) {
-                if ($y < 92) {
-                    $pages[] = $content;
-                    $content = '';
-                    $y = $this->startPdfPage($content, $startDate, $endDate, $report, $filters);
-                    $this->drawSectionTitle($content, $y, $summary['label']);
-                    $y -= 24;
-                    $this->drawTableHeader($content, $y, $projectColumns);
+                    $this->drawTableRow($content, $y, $projectColumns, [
+                        $index + 1,
+                        Str::limit($project->no_penawaran ?: '-', 23, ''),
+                        Str::limit($project->client->name ?? $project->project_name, 26, ''),
+                        Str::limit($project->project_name ?: ($project->lokasi ?: '-'), 23, ''),
+                        Str::limit($this->projectWorkTypeNames($project), 23, ''),
+                        $project->batch ?? 1,
+                        $this->money((float) $project->total_project),
+                        $this->money((float) $project->total_paid),
+                        $this->money((float) $project->outstanding_balance),
+                    ]);
                     $y -= 22;
                 }
 
-                $this->drawTableRow($content, $y, $projectColumns, [
-                    $index + 1,
-                    Str::limit($project->no_penawaran ?: '-', 23, ''),
-                    Str::limit($project->client->name ?? $project->project_name, 21, ''),
-                    Str::limit($project->project_name ?: ($project->lokasi ?: '-'), 18, ''),
-                    Str::limit($project->projectManager->name ?? '-', 16, ''),
-                    Str::limit($this->projectWorkTypeNames($project), 18, ''),
-                    $project->batch ?? 1,
-                    $this->money((float) $project->total_project),
-                    $this->money((float) $project->total_paid),
-                    $this->money((float) $project->outstanding_balance),
-                ]);
-                $y -= 22;
+                $y -= 14;
             }
-
-            $y -= 14;
-            $hasRenderedMonth = true;
         }
 
         $pages[] = $content;

@@ -90,6 +90,30 @@ test('monthly report can show projects across multiple months', function () {
     $response->assertDontSee('Client Juli');
 });
 
+test('monthly report keeps the same month in different years separate', function () {
+    $user = createReportViewer();
+    $manager = ProjectManager::create(['name' => 'Mas Anas']);
+
+    createMonthlyReportProject('Client Juni 2025', 'Juni', '2025-06-10', null, $manager)
+        ->update(['tahun' => 2025]);
+    createMonthlyReportProject('Client Juni 2026', 'Juni', '2026-06-10', null, $manager)
+        ->update(['tahun' => 2026]);
+
+    $this->actingAs($user)->get(route('reports.monthly', [
+        'month' => '2025-06',
+    ]))
+        ->assertOk()
+        ->assertSee('Client Juni 2025')
+        ->assertDontSee('Client Juni 2026');
+
+    $this->actingAs($user)->get(route('reports.monthly', [
+        'month' => '2026-06',
+    ]))
+        ->assertOk()
+        ->assertSee('Client Juni 2026')
+        ->assertDontSee('Client Juni 2025');
+});
+
 test('monthly report pdf separates project tables by month', function () {
     $user = createReportExporter();
     $manager = ProjectManager::create(['name' => 'Mas Anas']);
@@ -108,11 +132,34 @@ test('monthly report pdf separates project tables by month', function () {
     expect($response->getContent())
         ->toContain('Januari 2026')
         ->toContain('Juni 2026')
-        ->toContain('Uang Masuk')
         ->toContain('No Penawaran')
         ->toContain('001/CT/PEN/I/2026')
         ->toContain('Client Januari')
         ->toContain('Client Juni');
+});
+
+test('monthly report pdf separates project tables by project manager', function () {
+    $user = createReportExporter();
+    $firstManager = ProjectManager::create(['name' => 'PM Alpha']);
+    $secondManager = ProjectManager::create(['name' => 'PM Beta']);
+
+    createMonthlyReportProject('Client Alpha', 'Juni', '2026-06-10', null, $firstManager);
+    createMonthlyReportProject('Client Beta', 'Juni', '2026-06-11', null, $secondManager);
+
+    $response = $this->actingAs($user)->get(route('reports.monthly.pdf', [
+        'month' => '2026-06',
+        'project_manager_ids' => [$firstManager->id, $secondManager->id],
+    ]));
+
+    $response->assertOk();
+    expect($response->getContent())
+        ->toContain('PM: PM Alpha')
+        ->toContain('PM: PM Beta')
+        ->toContain('Client Alpha')
+        ->toContain('Client Beta');
+
+    preg_match_all('/\/Type \/Page\b/', $response->getContent(), $pageMatches);
+    expect(count($pageMatches[0]))->toBeGreaterThanOrEqual(3);
 });
 
 test('monthly report can filter two project managers including their capital', function () {

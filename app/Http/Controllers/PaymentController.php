@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
 class PaymentController extends Controller
@@ -205,6 +206,24 @@ class PaymentController extends Controller
             'proof' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:4096',
         ]);
 
+        $effectiveTotal = ($data['revised_total_project'] ?? null) !== null
+            ? (float) $data['revised_total_project']
+            : (float) $project->total_project;
+
+        if ($effectiveTotal <= 0) {
+            throw ValidationException::withMessages([
+                'revised_total_project' => 'Total proyek belum diisi. Masukkan total proyek sebelum menyimpan pembayaran.',
+            ]);
+        }
+
+        $paidAfterPayment = (float) $project->total_paid + (float) $data['amount'];
+
+        if ($paidAfterPayment > $effectiveTotal) {
+            throw ValidationException::withMessages([
+                'amount' => 'Total pembayaran melebihi total proyek. Perbarui total proyek atau periksa kembali nominal pembayaran.',
+            ]);
+        }
+
         $this->applyProjectTotalRevision($project, $data['revised_total_project'] ?? null);
         $data = $this->applyPaymentAccount($data);
 
@@ -299,13 +318,12 @@ class PaymentController extends Controller
             ->latest('payment_date')
             ->first();
 
-        $project->start_date = $dpPayment?->payment_date ?? $project->start_date;
-
         if ($paidOffPayment) {
             $project->end_date = $paidOffPayment->payment_date;
         }
 
         $project->saveQuietly();
+        $project->syncPeriodFromFirstDp();
     }
 
     private function applyProjectTotalRevision(Project $project, mixed $revisedTotal): void

@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 
 class Project extends Model
 {
@@ -91,6 +93,65 @@ class Project extends Model
         $balance = (float) $this->total_project - (float) $this->total_paid;
 
         return $balance < self::OUTSTANDING_TOLERANCE ? 0.0 : $balance;
+    }
+
+    public function getNeedsProgressReminderAttribute(): bool
+    {
+        return $this->status === 'on-progress'
+            && $this->start_date !== null
+            && $this->start_date->lt(today()->subMonth());
+    }
+
+    public function getProgressDaysAttribute(): int
+    {
+        return $this->start_date?->startOfDay()->diffInDays(today()) ?? 0;
+    }
+
+    public function scopeNeedsProgressReminder(Builder $query): Builder
+    {
+        return $query
+            ->where('status', 'on-progress')
+            ->whereNotNull('start_date')
+            ->whereDate('start_date', '<', today()->subMonth()->toDateString());
+    }
+
+    public static function monthNameFromDate(Carbon|string $date): string
+    {
+        return [
+            1 => 'Januari',
+            2 => 'Februari',
+            3 => 'Maret',
+            4 => 'April',
+            5 => 'Mei',
+            6 => 'Juni',
+            7 => 'Juli',
+            8 => 'Agustus',
+            9 => 'September',
+            10 => 'Oktober',
+            11 => 'November',
+            12 => 'Desember',
+        ][Carbon::parse($date)->month];
+    }
+
+    public function syncPeriodFromFirstDp(): void
+    {
+        $firstDpDate = $this->payments()
+            ->where('payment_stage', 'dp')
+            ->oldest('payment_date')
+            ->value('payment_date');
+        $periodDate = $firstDpDate ?? $this->start_date;
+
+        if (! $periodDate) {
+            return;
+        }
+
+        $periodDate = Carbon::parse($periodDate);
+
+        $this->forceFill([
+            'start_date' => $periodDate,
+            'bulan' => self::monthNameFromDate($periodDate),
+            'tahun' => $periodDate->year,
+        ])->saveQuietly();
     }
 
     /* ======================

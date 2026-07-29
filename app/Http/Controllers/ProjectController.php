@@ -87,6 +87,7 @@ class ProjectController extends Controller
         }
 
         $projects = $projects->paginate(10)->withQueryString();
+        $progressReminderCount = Project::needsProgressReminder()->count();
 
         $projectManagers = ProjectManager::uniqueByNormalizedName();
         $jobTypes = WorkType::orderBy('category')->orderBy('name')->pluck('name');
@@ -115,6 +116,7 @@ class ProjectController extends Controller
             'paymentAccounts' => $paymentAccounts,
             'filters' => $filters,
             'yearOptions' => $yearOptions,
+            'progressReminderCount' => $progressReminderCount,
         ]);
     }
 
@@ -212,8 +214,9 @@ class ProjectController extends Controller
 
         unset($data['work_type_ids'], $data['new_work_type_name'], $data['new_work_type_category'], $data['dp_amount'], $data['dp_payment_account_id'], $data['dp_destination'], $data['dp_account_name'], $data['dp_account_number'], $data['dp_note'], $data['dp_proof']);
         $data['jenis_pekerjaan'] = $this->workTypeSummary($workTypeIds);
-        $data['bulan'] = $this->normalizeProjectMonth($data['bulan'] ?? null);
-        $data['tahun'] = $data['tahun'] ?? Carbon::parse($data['start_date'])->year;
+        $dpDate = Carbon::parse($data['start_date']);
+        $data['bulan'] = Project::monthNameFromDate($dpDate);
+        $data['tahun'] = $dpDate->year;
         $data['project_name'] = $data['client_name'];
         $data['client_id'] = $client->id;
         $data['end_date'] = $data['end_date'] ?? null;
@@ -223,6 +226,7 @@ class ProjectController extends Controller
         $project = Project::create($data);
         $project->workTypes()->sync($workTypeIds);
         $this->createInitialDpPayment($project, $dpData);
+        $project->syncPeriodFromFirstDp();
         $project->syncPaymentStatus();
 
         return redirect()
@@ -234,7 +238,7 @@ class ProjectController extends Controller
     {
         $data = $request->validate([
             'project_csv' => 'required|file|mimes:csv,txt|max:5120',
-            'import_year' => 'nullable|integer|min:2025|max:2100',
+            'import_year' => 'required|integer|min:2025|max:2100',
         ]);
         $importYear = $data['import_year'] ?? null;
 
@@ -356,8 +360,8 @@ class ProjectController extends Controller
             'client_id' => $client->id,
             'batch' => $request->batch,
             'project_manager_id' => $request->project_manager_id,
-            'bulan' => $this->normalizeProjectMonth($request->bulan),
-            'tahun' => $request->tahun ?: Carbon::parse($request->start_date)->year,
+            'bulan' => Project::monthNameFromDate($request->start_date),
+            'tahun' => Carbon::parse($request->start_date)->year,
             'lokasi' => $request->lokasi,
             'location_latitude' => $request->location_latitude,
             'location_longitude' => $request->location_longitude,
@@ -385,6 +389,7 @@ class ProjectController extends Controller
             ]);
         }
 
+        $project->syncPeriodFromFirstDp();
         $project->syncPaymentStatus();
 
         $redirect = match ($request->input('return_to')) {
@@ -481,10 +486,9 @@ class ProjectController extends Controller
         $paidOffDate = $this->parseCsvDate($this->csvValue($row, ['end_date', 'tanggal_pl', 'tanggal_pelunasan', 'tanggal_selesai', 'tgl_lunas']), $importYear);
         $monthValue = $this->csvValue($row, ['bulan', 'month']);
         $year = $this->parseCsvInteger($this->csvValue($row, ['tahun', 'year'])) ?? $this->csvYearFromMonth($monthValue) ?? $importYear;
-        $bulan = $this->csvMonthName($monthValue) ?? $monthValue;
-        $bulan = $this->normalizeProjectMonth($bulan);
         $startDate = $dpDate ?? $progressDate ?? $progress2Date ?? $progress3Date ?? $paidOffDate ?? $this->dateFromCsvMonth($monthValue, $year);
-        $projectYear = $year ?? Carbon::parse($startDate)->year;
+        $bulan = Project::monthNameFromDate($startDate);
+        $projectYear = Carbon::parse($startDate)->year;
         $timestamp = Carbon::parse($startDate)->startOfDay();
         $totalProject = $this->parseCsvMoney($this->csvValue($row, ['total_project', 'total_proyek', 'nilai_proyek', 'total', 'harga'])) ?? 0;
         $reportedPaid = $this->parseCsvMoney($this->csvValue($row, ['uang_masuk', 'total_uang_masuk', 'paid_total']));
@@ -530,6 +534,7 @@ class ProjectController extends Controller
         }
 
         $this->syncImportedProjectStatus($project, $status, $paidOffDate);
+        $project->syncPeriodFromFirstDp();
         $project->forceFill([
             'created_at' => $timestamp,
             'updated_at' => $timestamp,

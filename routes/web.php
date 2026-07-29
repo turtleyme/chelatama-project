@@ -17,38 +17,15 @@ use App\Models\ProjectManager;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    $recentProjects = Project::with(['client', 'projectManager', 'payments'])
-        ->latest()
-        ->limit(4)
-        ->get();
-
-    $recentPayments = Payment::with('project.client')
-        ->latest('payment_date')
-        ->limit(3)
-        ->get();
-
-    $totalProjectValue = (float) Project::sum('total_project');
-    $totalPaid = (float) Payment::sum('amount');
-
-    return view('welcome', [
-        'projectCount' => Project::count(),
-        'clientCount' => Client::count(),
-        'managerCount' => ProjectManager::count(),
-        'totalProjectValue' => $totalProjectValue,
-        'totalPaid' => $totalPaid,
-        'outstandingTotal' => max(0, $totalProjectValue - $totalPaid),
-        'paidPercent' => $totalProjectValue > 0 ? min(100, round(($totalPaid / $totalProjectValue) * 100)) : 0,
-        'activeProjects' => Project::where('status', 'on-progress')->count(),
-        'completedProjects' => Project::where('status', 'selesai')->count(),
-        'unpaidProjects' => Project::where('status', 'planning')->count(),
-        'recentProjects' => $recentProjects,
-        'featuredProject' => $recentProjects->first(),
-        'recentPayments' => $recentPayments,
-    ]);
+    return redirect()->route(auth()->check() ? 'dashboard' : 'login');
 })->name('home');
 
 Route::get('/dashboard', function () {
     $projects = Project::with(['client', 'payments'])->latest()->limit(5)->get();
+    $progressReminders = Project::with(['client', 'projectManager'])
+        ->needsProgressReminder()
+        ->oldest('start_date')
+        ->get();
 
     return view('dashboard', [
         'projectCount' => Project::count(),
@@ -61,6 +38,7 @@ Route::get('/dashboard', function () {
         'recentProjects' => $projects,
         'recentPayments' => Payment::with('project.client')->latest('payment_date')->limit(4)->get(),
         'outstandingProjects' => Project::with('client')->latest()->get()->filter(fn ($project) => $project->outstanding_balance > 0)->take(3),
+        'progressReminders' => $progressReminders,
     ]);
 })->middleware(['auth'])->name('dashboard');
 
